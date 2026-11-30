@@ -139,3 +139,25 @@ class WindField:
             if enabled != self._wind_on:
                 self._wind_on = enabled
                 print(f"t: {self._time:.2f} s  WIND {'ON' if enabled else 'OFF'}")
+
+class PrimWindSource:
+    """Reads the wind a WindBehavior publishes on a prim (wind:current), for WindDrag."""
+
+    def __init__(self, prim_path="/World/Wind"):
+        self._prim_path = prim_path
+
+    def _prim(self):
+        return omni.usd.get_context().get_stage().GetPrimAtPath(self._prim_path)
+
+    def wind_at(self, position):
+        prim = self._prim()
+        if not prim.IsValid() or not prim.HasAttribute("wind:current"):
+            return np.zeros(3)           # no wind component (yet): still air
+        return np.array(prim.GetAttribute("wind:current").Get())
+
+    @property
+    def show_arrow(self):
+        prim = self._prim()
+        if not prim.IsValid() or not prim.HasAttribute("wind:show_arrow"):
+            return False
+        return prim.GetAttribute("wind:show_arrow").Get()
