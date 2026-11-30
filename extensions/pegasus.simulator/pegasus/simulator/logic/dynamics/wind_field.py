@@ -3,8 +3,8 @@ The scene's wind: steady wind, 1-cosine gusts and Dryden turbulence, set from th
 Drones ask for it with wind_at(position); see WindDrag.
 """
 import numpy as np
+import omni.usd
 from pxr import Sdf
-
 
 def dryden_low_altitude(w20, h_ft):
     """Turbulence settings from the MIL-F-8785C low-altitude formulas.
@@ -24,7 +24,7 @@ def dryden_low_altitude(w20, h_ft):
 
 class WindField:
 
-    def __init__(self, world, prim_path="/World/Wind", speed=0.0, from_deg=0.0, turbulence=False,
+    def __init__(self, world=None, prim_path="/World/Wind", speed=0.0, from_deg=0.0, turbulence=False,
                  show_arrow=False, gust_peak=0.0, gust_duration=3.0, turb_seed=0, h_ft=8.2):
 
         # Settings that aren't on the Wind object
@@ -46,9 +46,10 @@ class WindField:
         self._wind = np.zeros(3)           # the current wind: what drones ask for
 
         # The Wind object: create it with these starting values if it isn't in the stage yet
-        self._prim = world.stage.GetPrimAtPath(prim_path)
+        stage = world.stage if world is not None else omni.usd.get_context().get_stage()
+        self._prim = stage.GetPrimAtPath(prim_path)
         if not self._prim.IsValid():
-            self._prim = world.stage.DefinePrim(prim_path, "Xform")   # an empty container that only holds the settings
+            self._prim = stage.DefinePrim(prim_path, "Xform") 
             self._prim.CreateAttribute("wind:speed", Sdf.ValueTypeNames.Float).Set(speed)
             self._prim.CreateAttribute("wind:from_deg", Sdf.ValueTypeNames.Float).Set(from_deg)
             self._prim.CreateAttribute("wind:turbulence", Sdf.ValueTypeNames.Bool).Set(turbulence)
@@ -61,8 +62,10 @@ class WindField:
 
         self._read_wind_settings()         # take the starting settings now
 
-        # Update once per physics step, however many drones use this field (like Unity's FixedUpdate)
-        world.add_physics_callback("wind_field", self._on_physics_step)
+        # From code: update once per physics step (like Unity's FixedUpdate).
+        # Without a world, whoever owns the field calls step() (WindBehavior does it every frame).
+        if world is not None:
+            world.add_physics_callback("wind_field", self.step)
 
     def wind_at(self, position):
         """Current wind (east, north, up) in m/s. position isn't used yet: it's for wind that varies by place."""
@@ -72,15 +75,15 @@ class WindField:
     def show_arrow(self):
         return self._show_arrow
 
-    def _on_physics_step(self, step_size):
-        """Called by Isaac Sim once per physics step (step_size in seconds)."""
+    def step(self, dt):
+        """Advance the wind by dt seconds."""
         # Read the Wind object's settings 10 times a second
-        self._read_timer += step_size
+        self._read_timer += dt
         if self._read_timer >= 0.1:
             self._read_timer = 0.0
             self._read_wind_settings()
 
-        self._time += step_size
+        self._time += dt
 
         # 1-cosine gust, started by the panel button
         if self._gust_start <= self._time <= self._gust_start + self._gust_duration:
@@ -89,7 +92,7 @@ class WindField:
             gust_speed = 0.0
 
         # Turbulence: filtered noise, one value per world axis (east, north, up)
-        a = np.exp(-step_size / self._turb_tau)
+        a = np.exp(-dt / self._turb_tau)
         b = self._turb_sigma * np.sqrt(1 - a**2)
         self._turb = a * self._turb + b * self._rng.standard_normal(3)
 
