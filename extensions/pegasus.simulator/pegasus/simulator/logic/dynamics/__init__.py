@@ -6,3 +6,4 @@
 from .drag import Drag
 from .linear_drag import LinearDrag
 from .wind_drag import WindDrag
+from .wind_field import WindField

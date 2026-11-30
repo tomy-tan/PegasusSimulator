@@ -38,15 +38,16 @@ from pegasus.simulator.logic.state import State
 from pegasus.simulator.logic.backends.px4_mavlink_backend import PX4MavlinkBackend, PX4MavlinkBackendConfig
 from pegasus.simulator.logic.vehicles.multirotor import Multirotor, MultirotorConfig
 from pegasus.simulator.logic.interface.pegasus_interface import PegasusInterface
-from pegasus.simulator.logic.dynamics.wind_drag import WindDrag, dryden_low_altitude
+from pegasus.simulator.logic.dynamics.wind_drag import WindDrag
 from pegasus.simulator.logic.graphical_sensors.monocular_camera import MonocularCamera
 from omni.kit.viewport.utility import get_active_viewport_window
 from omni.kit.widget.viewport import ViewportWidget
 import omni.ui as ui
-from pxr import Sdf
+
 import cv2
 from pegasus.simulator.logic.backends.video_recorder_backend import VideoRecorderBackend
 from pegasus.simulator.logic.backends.video_stream_backend import VideoStreamBackend
+from pegasus.simulator.logic.dynamics.wind_field import WindField
 
 # Auxiliary scipy and numpy modules
 import os.path
@@ -97,15 +98,8 @@ class PegasusApp:
         # A person 0.5 m behind the window, turned to face it (yaw in radians: pi = facing -x, towards the drone)
         Person("window_person", "original_female_adult_business_02", init_pos=[6.6, 0.0, 0.0], init_yaw=np.pi)
 
-        # Wind settings object, editable in the Property panel while the simulation runs
-        wind_prim = self.world.stage.DefinePrim("/World/Wind", "Xform") # "Xform" is a container with a position but no shape
-        wind_prim.CreateAttribute("wind:enabled", Sdf.ValueTypeNames.Bool).Set(True)   # untick to switch all wind off
-        wind_prim.CreateAttribute("wind:speed", Sdf.ValueTypeNames.Float).Set(5.0)        # m/s
-        wind_prim.CreateAttribute("wind:from_deg", Sdf.ValueTypeNames.Float).Set(90.0)    # compass direction the wind comes from
-        wind_prim.CreateAttribute("wind:turbulence", Sdf.ValueTypeNames.Bool).Set(False)  # tick to turn turbulence on
-        wind_prim.CreateAttribute("wind:gust_now", Sdf.ValueTypeNames.Bool).Set(False)    # tick to fire a gust
-        wind_prim.CreateAttribute("wind:show_arrow", Sdf.ValueTypeNames.Bool).Set(False)   # tick to show the wind arrow
-        
+        # New: the scene's wind source, checked side by side with the old WindDrag (part 1)
+        self.wind_field = WindField(self.world, speed=5.0, from_deg=90.0, gust_peak=3.0, gust_duration=3.0, turb_seed=1)
 
         # Create the vehicle
         # Try to spawn the selected robot in the world to the specified namespace
@@ -134,16 +128,8 @@ class PegasusApp:
 
         config_multirotor.backends = backends
 
-        #config_multirotor.drag = WindDrag([0.50, 0.30, 0.0])
-
-        W20 = 5.0    # m/s: light 7.72, moderate 15.43, severe 23.15
-        turb_sigma, turb_tau = dryden_low_altitude(W20, h_ft=8.2)
-        print("TURBCHECK", turb_sigma, turb_tau)   # temporary: remove after checking
         # Drag: Forward/Back, Left/Right, Up/Down , Wind: East North Up
-        config_multirotor.drag = WindDrag(drag_coefficients=[0.50, 0.30, 0.0], steady_wind=[-W20, 0.0, 0.0],
-                                          gust_start=30.0, gust_duration=3.0, gust_peak=0.0,
-                                          gust_direction=[-1.0, 0.0, 0.0], turb_sigma=turb_sigma, 
-                                          turb_tau=turb_tau, turb_seed=1, wind_prim_path="/World/Wind", show_arrow=True)
+        config_multirotor.drag = WindDrag(drag_coefficients=[0.50, 0.30, 0.0], wind_field=self.wind_field)
 
         # Drone camera. "camera/" puts the sensor inside the RealSense model, so it moves with it.
         # Kept on self so run() can read its frames.
