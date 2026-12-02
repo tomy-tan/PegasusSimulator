@@ -7,7 +7,7 @@ Ticking wind:save_now during a run writes the current settings into the level fi
 from omni.kit.scripting import BehaviorScript
 from pxr import Gf, Sdf
 
-from pegasus.simulator.logic.dynamics.wind_field import WindField
+from pegasus.simulator.logic.wind.wind_field import WindField
 
 # The component's settings: (attribute name, type, default). They appear in the Property panel.
 SETTINGS = [

@@ -52,7 +52,7 @@ import omni.ui as ui
 import cv2
 from pegasus.simulator.logic.backends.video_recorder_backend import VideoRecorderBackend
 from pegasus.simulator.logic.backends.video_stream_backend import VideoStreamBackend
-from pegasus.simulator.logic.dynamics.wind_field import PrimWindSource
+from pegasus.simulator.logic.wind.wind_field import PrimWindSource
 
 # Auxiliary scipy and numpy modules
 import os.path
